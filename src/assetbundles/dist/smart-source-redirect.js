@@ -2,41 +2,39 @@
   'use strict';
 
   var redirecting = false;
+  var original = Craft.sendActionRequest;
 
-  $(document).on('ajaxComplete.smartSourceRedirect', function (e, xhr, settings) {
-    if (redirecting) return;
+  Craft.sendActionRequest = function (method, action, options) {
+    var promise = original.apply(this, arguments);
 
-    // Only handle element index fetches
-    var url = settings.url || '';
-    if (url.indexOf('element-indexes/get-elements') === -1) return;
+    if (action === 'element-indexes/get-elements') {
+      promise.then(function (response) {
+        if (redirecting) return;
 
-    // Check that this request is for a custom source
-    var requestData = settings.data || '';
-    if (typeof requestData !== 'string') return;
-    if (decodeURIComponent(requestData).indexOf('sourceKey=custom:') === -1) return;
+        // axios wraps the response body in response.data
+        var payload = response.data;
+        if (!payload || payload.total !== 1 || !payload.html) return;
 
-    // Parse the response — Craft wraps results in a `data` envelope
-    var payload;
-    try {
-      var ct = xhr.getResponseHeader('Content-Type') || '';
-      if (!ct.includes('json')) return;
-      var parsed = JSON.parse(xhr.responseText);
-      payload = (parsed && parsed.data) ? parsed.data : parsed;
-    } catch (ex) { return; }
+        // Check the source key from the request options
+        var data = (options && options.data) ? options.data : {};
+        var sourceKey = typeof data.sourceKey === 'string' ? data.sourceKey : '';
+        if (sourceKey.indexOf('custom:') !== 0) return;
 
-    if (!payload || payload.total !== 1 || !payload.html) return;
+        // Extract the single entry's edit link from the rendered HTML
+        var $html = $('<div>').html(payload.html);
+        var $link = $html.find('.element a[href]').first();
+        if (!$link.length) $link = $html.find('a[href]').first();
+        if (!$link.length) return;
 
-    // Extract the single entry's edit link from the rendered HTML
-    var $html = $('<div>').html(payload.html);
-    var $link = $html.find('.element a[href]').first();
-    if (!$link.length) $link = $html.find('a[href]').first();
-    if (!$link.length) return;
+        var href = $link.attr('href');
+        if (!href || href === '#') return;
 
-    var href = $link.attr('href');
-    if (!href || href === '#') return;
+        redirecting = true;
+        window.location.replace(href);
+      });
+    }
 
-    redirecting = true;
-    window.location.replace(href);
-  });
+    return promise;
+  };
 
 })(jQuery);
