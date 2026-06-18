@@ -1,40 +1,39 @@
-(function ($) {
+(function () {
   'use strict';
 
-  var redirecting = false;
-  var original = Craft.sendActionRequest;
+  // Only act on pages that have a custom source pre-selected in the URL
+  var params = new URLSearchParams(window.location.search);
+  var sourceKey = params.get('source') || '';
+  if (sourceKey.indexOf('custom:') !== 0) return;
 
-  Craft.sendActionRequest = function (method, action, options) {
-    var promise = original.apply(this, arguments);
+  var done = false;
 
-    if (action === 'element-indexes/get-elements') {
-      promise.then(function (response) {
-        if (redirecting) return;
+  function tryRedirect() {
+    if (done) return;
 
-        // axios wraps the response body in response.data
-        var payload = response.data;
-        if (!payload || payload.total !== 1 || !payload.html) return;
+    // Find element chips rendered in the main content area
+    var mainContent = document.getElementById('main-content') || document.body;
+    var chips = mainContent.querySelectorAll('.element[data-id]');
 
-        // Check the source key from the request options
-        var data = (options && options.data) ? options.data : {};
-        var sourceKey = typeof data.sourceKey === 'string' ? data.sourceKey : '';
-        if (sourceKey.indexOf('custom:') !== 0) return;
+    if (chips.length !== 1) return;
 
-        // Extract the single entry's edit link from the rendered HTML
-        var $html = $('<div>').html(payload.html);
-        var $link = $html.find('.element a[href]').first();
-        if (!$link.length) $link = $html.find('a[href]').first();
-        if (!$link.length) return;
+    // Follow the first anchor inside the single chip (always the CP edit link)
+    var link = chips[0].querySelector('a[href]');
+    if (!link || !link.href || link.href === location.href) return;
 
-        var href = $link.attr('href');
-        if (!href || href === '#') return;
+    done = true;
+    observer.disconnect();
+    window.location.replace(link.href);
+  }
 
-        redirecting = true;
-        window.location.replace(href);
-      });
-    }
+  // Watch for Craft to render the element list into the DOM
+  var observer = new MutationObserver(tryRedirect);
+  observer.observe(document.documentElement, { childList: true, subtree: true });
 
-    return promise;
-  };
+  // Also attempt immediately (in case elements were server-rendered)
+  document.addEventListener('DOMContentLoaded', tryRedirect);
 
-})(jQuery);
+  // Safety net: stop watching after 10s
+  setTimeout(function () { observer.disconnect(); }, 10000);
+
+})();
