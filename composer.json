@@ -1,0 +1,21 @@
+{
+  "name": "collinjoyce/smart-source-redirect",
+  "description": "Automatically redirects to the entry edit page when a custom CP source contains exactly one result.",
+  "type": "craft-plugin",
+  "require": {
+    "craftcms/cms": "^5.0.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "collinjoyce\\smartSourceRedirect\\": "src/"
+    }
+  },
+  "extra": {
+    "name": "Smart Source Redirect",
+    "handle": "smart-source-redirect",
+    "developer": "Collin Joyce",
+    "developerUrl": "https://collinjoyce.com",
+    "description": "Skip the one-item entry list — go straight to the entry.",
+    "schemaVersion": "1.0.0"
+  }
+}
