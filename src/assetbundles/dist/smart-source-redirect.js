@@ -3,55 +3,40 @@
 
   var redirecting = false;
 
-  function checkAndRedirect() {
+  $(document).on('ajaxComplete.smartSourceRedirect', function (e, xhr, settings) {
     if (redirecting) return;
 
-    var index = window.elementIndex;
-    if (!index) return;
+    // Only handle element index fetches
+    var url = settings.url || '';
+    if (url.indexOf('element-indexes/get-elements') === -1) return;
 
-    // Only custom sources created via "Customize Sources"
-    var sourceKey = index.sourceKey;
-    if (typeof sourceKey !== 'string' || sourceKey.indexOf('custom:') !== 0) return;
+    // Check that this request is for a custom source
+    var requestData = settings.data || '';
+    if (typeof requestData !== 'string') return;
+    if (decodeURIComponent(requestData).indexOf('sourceKey=custom:') === -1) return;
 
-    // Only when there is exactly one result
-    if (index.totalResults !== 1) return;
+    // Parse the response — Craft wraps results in a `data` envelope
+    var payload;
+    try {
+      var ct = xhr.getResponseHeader('Content-Type') || '';
+      if (!ct.includes('json')) return;
+      var parsed = JSON.parse(xhr.responseText);
+      payload = (parsed && parsed.data) ? parsed.data : parsed;
+    } catch (ex) { return; }
 
-    // Defer one tick so Craft finishes rendering the view
-    setTimeout(function () {
-      var view = index.view;
-      if (!view || typeof view.getAllElements !== 'function') return;
+    if (!payload || payload.total !== 1 || !payload.html) return;
 
-      var elements = view.getAllElements();
-      if (!elements.length) return;
+    // Extract the single entry's edit link from the rendered HTML
+    var $html = $('<div>').html(payload.html);
+    var $link = $html.find('.element a[href]').first();
+    if (!$link.length) $link = $html.find('a[href]').first();
+    if (!$link.length) return;
 
-      // The first anchor inside the element chip is always the CP edit link
-      var $link = $(elements[0]).find('a[href]').first();
-      if (!$link.length) return;
+    var href = $link.attr('href');
+    if (!href || href === '#') return;
 
-      redirecting = true;
-      window.location.replace($link.attr('href'));
-    }, 0);
-  }
-
-  Garnish.$doc.ready(function () {
-    var index = window.elementIndex;
-    if (!index) return;
-
-    // Listen for source changes the user clicks manually
-    index.on('updateElements', checkAndRedirect);
-
-    // Fallback: catch the initial page-load element fetch (fires before the
-    // updateElements listener can be attached in some Craft CP page layouts)
-    $(document).on('ajaxComplete.smartSourceRedirect', function (e, xhr) {
-      try {
-        var ct = xhr.getResponseHeader('Content-Type') || '';
-        if (!ct.includes('json')) return;
-        var data = JSON.parse(xhr.responseText);
-        // Element index responses include a numeric `total` field
-        if (data && typeof data.total === 'number' && data.total === 1) {
-          checkAndRedirect();
-        }
-      } catch (ex) { /* non-JSON response, ignore */ }
-    });
+    redirecting = true;
+    window.location.replace(href);
   });
+
 })(jQuery);
